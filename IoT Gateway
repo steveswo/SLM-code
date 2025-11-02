@@ -1,0 +1,129 @@
+terraform {
+  required_providers {
+    megaport = {
+      source = "megaport/megaport"
+      version = "1.4.4"
+    }
+  }
+}
+
+provider "megaport" {
+  access_key            = "8vky8r853pxkdmr710a2x4xsbw"
+  secret_key            = "6eobdi4zs0dqztqo3b9i31s9iynypvzhpyuro3as4xy485iyv8p8"
+  accept_purchase_terms = true
+  environment           = "production"
+}
+######### MCR #################################
+
+data "megaport_location" "a_end" {
+  name = "CoreSite VA1"
+}
+
+resource "megaport_mcr" "IOT_GW" {
+  location_id          = data.megaport_location.a_end.id
+  product_name         = "MCR East"  
+  contract_term_months = 1
+  port_speed           = 1000
+  asn                  = 64512
+}
+
+######### VXCs #################################
+
+data "megaport_location" "ash_cs2" {
+  name = "CoreSite VA1"
+}
+data "megaport_location" "ash_eq2" {
+  name = "Equinix Washington DC4"
+}
+
+######### INTERNET #################################
+
+data "megaport_partner" "internet_port" {
+  connect_type = "TRANSIT"
+  company_name = "Networks"
+  product_name = "Megaport Internet"
+  location_id  = data.megaport_location.ash_eq2.id
+}
+
+resource "megaport_vxc" "transit_vxc" {
+  product_name         = "Transit VXC Example"
+  rate_limit           = 100
+  contract_term_months = 1
+
+  a_end = {
+    requested_product_uid = megaport_mcr.IOT_GW.product_uid
+###    vnic_index            = 2
+  }
+
+  b_end = {
+    requested_product_uid = data.megaport_partner.internet_port.product_uid
+  }
+
+  b_end_partner_config = {
+    partner = "transit"
+  }
+}
+
+######### AWS HOSTED VIF #################################
+
+data "megaport_partner" "aws_port" {
+  connect_type = "AWS"
+  company_name = "AWS"
+  product_name = "US East (N. Virginia) (us-east-1)"
+  location_id  = data.megaport_location.ash_cs2.id
+}
+
+resource "megaport_vxc" "aws_vxc" {
+  product_name         = "DX East"
+  rate_limit           = 100
+  contract_term_months = 1
+
+  a_end = {
+    requested_product_uid = megaport_mcr.IOT_GW.product_uid
+  }
+
+  b_end = {
+    requested_product_uid = data.megaport_partner.aws_port.product_uid
+  }
+
+  b_end_partner_config = {
+    partner = "aws"
+    aws_config = {
+      name          = "AWS-DX"
+      asn           = 64512
+      type          = "private"
+      connect_type  = "AWS"
+      amazon_asn    = 64516
+      owner_account = "370553169139"
+    }
+  }
+}
+######### GCP PARTNER INTERCONNECT #################################
+
+data "megaport_partner" "ash_port" {
+  connect_type = "Google"
+  company_name = "Google inc.."
+  product_name = "Ashburn (iad-zone1-5467)"
+  location_id  = data.megaport_location.ash_cs2.id
+}
+
+resource "megaport_vxc" "google_vxc" {
+  product_name         = "GCP East"
+  rate_limit           = 100
+  contract_term_months = 1
+
+  a_end = {
+    requested_product_uid = megaport_mcr.IOT_GW.product_uid
+  }
+
+  b_end = {
+    requested_product_uid = data.megaport_partner.ash_port.product_uid
+  }
+
+  b_end_partner_config = {
+    partner = "google"
+    google_config = {
+      pairing_key = "2f0be8e6-134a-4c34-a523-7cedab15ddc6/us-east4/1"
+    }
+  }
+}
